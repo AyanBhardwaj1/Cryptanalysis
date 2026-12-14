@@ -9,7 +9,7 @@ Decoding is a beam search over ciphertext positions. At each rune a hypothesis e
 *consumes* it (decrypts with the next key element) or marks it a *null* (no key, no output).
 Scores are conditional quadgram gains over uniform text. Each consumed rune's gain is floored
 at ``-gain_floor`` and every null costs ``null_penalty`` > ``gain_floor``, so deleting a rune
-never pays by itself: a null only wins when it realigns the key and the text after it turns
+never pays locally: a null only wins when it realigns the key and the text after it turns
 into English. That keeps wrong keys from deleting their way to plausible output.
 """
 
