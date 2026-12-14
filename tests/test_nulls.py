@@ -12,7 +12,7 @@ from pydantic import ValidationError
 
 from lplab import corpus, nulls
 from lplab import hypotheses as H
-from lplab.gematria import latin_to_indices
+from lplab.gematria import indices_to_runes, latin_to_indices
 
 
 def _key(n: int, word: str = "DIVINITY") -> np.ndarray:
@@ -104,3 +104,38 @@ def test_curriculum_proposes_null_insert_within_budget() -> None:
     found = [h for h in islice(curriculum(("p54-55",)), 600) if h.family == "null_insert"]
     assert found
     assert all(h.work() <= H.MAX_WORK for h in found)
+
+
+@pytest.mark.parametrize("sign,a,b", [(-1, 1, 0), (1, 28, 28), (1, 3, 7)])
+def test_decode_strips_nulls_under_sign_and_affine_variants(sign: int, a: int, b: int) -> None:
+    from lplab.ciphers import Affine
+
+    pt = _koan()
+    aff = Affine(a, b)
+    ct, true_mask = nulls.encrypt(
+        pt, _key(pt.size), rate=0.08, sign=sign, affine=aff, rng=np.random.default_rng(9)
+    )
+    dec, mask = nulls.decode(ct, _key(ct.size), sign=sign, affine=aff)
+    assert np.mean(dec[: pt.size] == pt[: dec.size]) > 0.97
+    assert np.mean(mask == true_mask) > 0.97
+
+
+def test_null_insert_family_recovers_planted_key_through_registry(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    # positive control through the normal hypothesis path: plant fillers + key, find both
+    pt = _koan()
+    ct, true_mask = nulls.encrypt(pt, _key(pt.size), rate=0.08, rng=np.random.default_rng(5))
+    fake = corpus.Page.from_text("p54-55", indices_to_runes(ct))
+    monkeypatch.setattr(H, "page_view", lambda name, transform="none": fake)
+    h = H.NullInsertH(page="p54-55", key_source="keyword", keys=["CICADA", "DIVINITY", "PRIMES"])
+    best = H.execute(h, top_k=1)[0]
+    assert "key=DIVINITY" in best.detail
+    assert best.score.quad > -5.0  # reads as English (random ~ -8.4)
+    assert np.mean(best.plaintext[~true_mask] == pt) > 0.97
+
+
+def test_fillers_alone_do_not_lower_the_doublet_rate() -> None:
+    from lplab import simulate
+
+    rows = {r.mechanism: r for r in simulate.screen(trials=4, length=1200, seed=3)}
+    assert rows["vigenere_p8_with_fillers"].doublet_rate > 0.02  # vs 0.0066 on the pages
+    assert not rows["vigenere_p8_with_fillers"].matches_observed
