@@ -132,10 +132,9 @@ class RunningKeyH(_Base):
         return self.offset_max + 1
 
 
-class SkipRuleH(_Base):
-    """Keystream + skip-if-same rule (see :mod:`lplab.skiprule`): the doublet-deficit model."""
+class _KeyMaterialH(_Base):
+    """Shared key-material fields for decoder families that take an explicit keystream."""
 
-    family: Literal["skip_rule"] = "skip_rule"
     key_source: Literal["keyword", "sequence", "running"]
     keys: list[KeyWord] = Field(default_factory=list, max_length=60)
     sequence: C.SequenceName | None = None
@@ -143,15 +142,12 @@ class SkipRuleH(_Base):
     source_kind: Literal["plaintext", "ciphertext"] = "plaintext"
     offset_max: int = Field(0, ge=0, le=400)
     affine_mode: Literal["identity", "atbash", "shifts"] = "identity"
-    interrupt_mode: Literal["none", "all"] = "none"
 
-    def _variants(self) -> int:
-        n = {"keyword": len(self.keys), "sequence": self.offset_max + 1}
-        # an LM-guided skip-rule decode costs ~20 plain decryptions
-        return 20 * n.get(self.key_source, self.offset_max + 1)
+    def _n_keys(self) -> int:
+        return len(self.keys) if self.key_source == "keyword" else self.offset_max + 1
 
     @model_validator(mode="after")
-    def _needs_key_material(self) -> SkipRuleH:
+    def _needs_key_material(self) -> _KeyMaterialH:
         need = {"keyword": self.keys, "sequence": self.sequence, "running": self.source}
         if not need[self.key_source]:
             field = {"keyword": "keys", "sequence": "sequence", "running": "source"}
@@ -159,8 +155,38 @@ class SkipRuleH(_Base):
         return self
 
 
+class SkipRuleH(_KeyMaterialH):
+    """Keystream + skip-if-same rule (see :mod:`lplab.skiprule`): the doublet-deficit model."""
+
+    family: Literal["skip_rule"] = "skip_rule"
+    interrupt_mode: Literal["none", "all"] = "none"
+
+    def _variants(self) -> int:
+        return 20 * self._n_keys()  # an LM-guided skip-rule decode ~ 20 plain decryptions
+
+
+class NullInsertH(_KeyMaterialH):
+    """Keystream with inserted filler runes (see :mod:`lplab.nulls`): the word-length model."""
+
+    family: Literal["null_insert"] = "null_insert"
+    interrupter: int | None = Field(None, ge=0, le=N - 1)
+    interrupt_mode: Literal["none"] = "none"
+    beam: int = Field(128, ge=8, le=1024)
+    null_penalty: float = Field(2.0, ge=0.5, le=6.0)
+
+    def _variants(self) -> int:
+        return max(1, self.beam // 4) * self._n_keys()  # beam search ~ beam/4 decryptions
+
+
 Hypothesis = Annotated[
-    AffineH | VigenereKeyH | VigenereClimbH | SequenceH | AutokeyH | RunningKeyH | SkipRuleH,
+    AffineH
+    | VigenereKeyH
+    | VigenereClimbH
+    | SequenceH
+    | AutokeyH
+    | RunningKeyH
+    | SkipRuleH
+    | NullInsertH,
     Field(discriminator="family"),
 ]
 _ADAPTER: TypeAdapter[Hypothesis] = TypeAdapter(Hypothesis)
@@ -172,6 +198,7 @@ FAMILIES = (
     "autokey",
     "running_key",
     "skip_rule",
+    "null_insert",
 )
 
 
@@ -336,6 +363,8 @@ def execute(h: Hypothesis, top_k: int = 5) -> list[Candidate]:
         return _execute_climb(h, page, top_k)
     if isinstance(h, SkipRuleH):
         return _execute_skip_rule(h, page, top_k)
+    if isinstance(h, NullInsertH):
+        return _execute_null_insert(h, page, top_k)
 
     raw: list[tuple[str, Decryptor, C.BoolArray]] = []
     for aff in affines(h.affine_mode):
@@ -424,7 +453,7 @@ def _execute_climb(h: VigenereClimbH, page: corpus.Page, top_k: int) -> list[Can
     return out[:top_k]
 
 
-def _key_materials(h: SkipRuleH, n: int) -> list[tuple[str, IndexArray]]:
+def _key_materials(h: _KeyMaterialH, n: int) -> list[tuple[str, IndexArray]]:
     """(label, keystream of length >= 2n) for each key the hypothesis names."""
     need = 2 * n + 2
     if h.key_source == "keyword":
@@ -468,5 +497,24 @@ def _execute_skip_rule(h: SkipRuleH, page: corpus.Page, top_k: int) -> list[Cand
                         page.name, h.family, detail, pt, scoring.score(pt, bounds), h.transform
                     )
                 )
+    out.sort(key=lambda c: c.score.combined, reverse=True)
+    return out[:top_k]
+
+
+def _execute_null_insert(h: NullInsertH, page: corpus.Page, top_k: int) -> list[Candidate]:
+    from . import nulls
+
+    ct = page.runes
+    bounds = page.word_bounds()
+    out: list[Candidate] = []
+    for label, key in _key_materials(h, ct.size):
+        for aff in affines(h.affine_mode):
+            pt, mask = nulls.decode(
+                ct, key, sign=h.sign, affine=aff, beam=h.beam, null_penalty=h.null_penalty
+            )
+            score = scoring.score(pt, nulls.strip_bounds(bounds, mask))
+            shown = nulls.with_nulls_in_place(ct, pt, mask)
+            detail = f"{label}; {_desc(aff, h.sign)}; nulls={int(mask.sum())}"
+            out.append(Candidate(page.name, h.family, detail, shown, score, h.transform))
     out.sort(key=lambda c: c.score.combined, reverse=True)
     return out[:top_k]
