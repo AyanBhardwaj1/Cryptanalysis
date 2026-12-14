@@ -18,12 +18,19 @@
 - Ruled out: every number-sequence keystream (primes, totient primes, naturals, totient
   naturals, Fibonacci, squares, triangular; both signs; offsets 0-10; 58 affine maps) under
   the skip-if-same rule, on all 9 unsolved sections. Best combined 0.087 (noise < 0.45).
+- Filler/null-rune decoder (`lplab.nulls`, family `null_insert`): beam search that decides
+  which runes are inserted fillers. Positive controls: planted fillers recovered (99.9%
+  plaintext, ~99% filler mask) across signs/affines; wrong keys flag <10%; 0.4 fillers/word
+  reproduces the two-rune-word deficit; fillers alone don't lower doublets.
+- Ruled out: lore keywords (184) and number sequences (7 x offsets 0-10) as plain Vigenere
+  keys with inserted fillers, both signs, all 9 sections. Best combined 0.130 (noise).
 
 ## Next
 - Run `lplab orchestrate --planner claude` with an API key and a budget; nothing has been run
   against the live API yet (no key in the build session).
 - Run the skill eval cases (`claude plugin eval .` from each skill dir) and review.
-- Filler/null-rune decoder (word-length anomaly: 15.5% two-rune words vs ~23% English).
+- Combine fillers with the skip-if-same rule in one decoder (each explains one anomaly; only
+  together could they explain both) and sweep LP running keys through it.
 - Why ~19% of doublets survive: test triggers for the skip rule (Latin-letter comparison,
   lag-2 comparison, gated by interrupters).
 - Key-reuse test at the repeated 6-gram D-J-U-B-E-I.
@@ -35,3 +42,5 @@
 - [2026-11-10] Built lplab core + Claude orchestrator; deep research; skip-rule family,
   mechanism screen, scoring fixes, report, project skills, review fixes. Experiments: heuristic
   smoke runs (best ~0.07) and the skip-rule x sequence sweep (best 0.087): all noise.
+- [2026-12-14] Filler/null-rune decoder + `null_insert` family (181 tests). Sweep of 252
+  keyword/sequence hypotheses with fillers on all sections: best 0.130, noise.
