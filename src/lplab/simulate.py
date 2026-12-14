@@ -104,6 +104,17 @@ def skip_if_same(q: float, running: bool = False) -> Mechanism:
     return mech
 
 
+def with_fillers(rate: float) -> Mechanism:
+    """Random periodic key plus inserted filler runes (lplab.nulls), ~rate per rune."""
+    from . import nulls
+
+    def mech(p: IndexArray, rng: Rng) -> IndexArray:
+        key = np.resize(rng.integers(0, N, 8), p.size + 2).astype(np.uint8)
+        return nulls.encrypt(p, key, rate=rate, rng=rng)[0]
+
+    return mech
+
+
 MECHANISMS: dict[str, Mechanism] = {
     "vigenere_p8": vigenere(8),
     "vigenere_p29": vigenere(29),
@@ -117,6 +128,7 @@ MECHANISMS: dict[str, Mechanism] = {
     "vigenere_p8_skip_if_same_q1": skip_if_same(1.0),
     "vigenere_p8_skip_if_same_q081": skip_if_same(0.81),
     "running_key_skip_if_same_q081": skip_if_same(0.81, running=True),
+    "vigenere_p8_with_fillers": with_fillers(0.08),
 }
 
 
