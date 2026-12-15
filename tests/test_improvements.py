@@ -71,7 +71,7 @@ def test_screen_reports_every_mechanism_and_random_text_doublet_rate() -> None:
 def test_screen_finds_no_standard_mechanism_matching_observed_doublets() -> None:
     rows = simulate.screen(trials=6, length=1200, seed=2)
     standard = [
-        r for r in rows if r.mechanism != "otp_no_doublets" and "skip_if_same" not in r.mechanism
+        r for r in rows if r.mechanism != "otp_no_doublets" and "skip" not in r.mechanism
     ]
     assert not any(r.matches_observed for r in standard)
 

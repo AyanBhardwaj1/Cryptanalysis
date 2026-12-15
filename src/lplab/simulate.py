@@ -115,6 +115,24 @@ def with_fillers(rate: float) -> Mechanism:
     return mech
 
 
+def skip_then_fillers(q: float, rate: float, running: bool = False) -> Mechanism:
+    """Skip-if-same keystream (rule fires w.p. q), then fillers inserted after encryption.
+
+    Fillers land next to an equal rune 1 time in 29, which re-creates a few doublets: with a
+    strict rule (q=1) and ~0.4 fillers/word this matches both the 0.66% doublet rate and the
+    15.5% two-rune-word share of the unsolved pages.
+    """
+    from . import nulls, skiprule
+
+    def mech(p: IndexArray, rng: Rng) -> IndexArray:
+        need = 2 * p.size + 2
+        key = _english(rng, need) if running else np.resize(rng.integers(0, N, 8), need)
+        ct = skiprule.encrypt(p, key.astype(np.uint8), q=q, rng=rng)
+        return nulls.insert_fillers(ct, rate=rate, rng=rng)[0]
+
+    return mech
+
+
 MECHANISMS: dict[str, Mechanism] = {
     "vigenere_p8": vigenere(8),
     "vigenere_p29": vigenere(29),
@@ -129,6 +147,8 @@ MECHANISMS: dict[str, Mechanism] = {
     "vigenere_p8_skip_if_same_q081": skip_if_same(0.81),
     "running_key_skip_if_same_q081": skip_if_same(0.81, running=True),
     "vigenere_p8_with_fillers": with_fillers(0.08),
+    "vigenere_skip_q1_then_fillers": skip_then_fillers(1.0, 0.085),
+    "running_key_skip_q1_then_fillers": skip_then_fillers(1.0, 0.085, running=True),
 }
 
 

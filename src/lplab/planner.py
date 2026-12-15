@@ -85,6 +85,25 @@ def curriculum(pages: tuple[str, ...] = corpus.UNSOLVED) -> Iterator[H.Hypothesi
                     page=page, key_source="running", source=src, offset_max=200, sign=sign,
                     rationale="curriculum: LP-text running key + skip-if-same rule",
                 )  # fmt: skip
+    for page in pages:  # strict skip rule + fillers after encryption: fits both anomalies
+        for sign in (1, -1):
+            for name in SEQUENCES:
+                yield H.NullInsertH(
+                    page=page, key_source="sequence", sequence=name, offset_max=10, sign=sign,
+                    skip_rule=True,
+                    rationale="curriculum: number stream, skip-if-same rule, then fillers",
+                )  # fmt: skip
+            for src in corpus.SOLVED:
+                yield H.NullInsertH(
+                    page=page, key_source="running", source=src, offset_max=150, sign=sign,
+                    skip_rule=True, beam=64,
+                    rationale="curriculum: LP running key, skip-if-same rule, then fillers",
+                )  # fmt: skip
+            for chunk in [keys[i : i + 30] for i in range(0, len(keys), 30)]:
+                yield H.NullInsertH(
+                    page=page, key_source="keyword", keys=chunk, sign=sign, skip_rule=True,
+                    rationale="curriculum: lore keyword, skip-if-same rule, then fillers",
+                )  # fmt: skip
     for page in pages:  # filler runes: the word-length anomaly (15.5% two-rune words)
         for sign in (1, -1):
             for name in SEQUENCES:
@@ -186,7 +205,9 @@ OEIS sequences, PRNG seeds, ~200 books as running keys, autokey lag <= 8, period
 - Unsolved pages: 15.5% two-rune words (English ~23%), suggesting filler runes (~0.4 per word) \
 that consume no key and carry no plaintext. Family "null_insert" decodes a keystream while \
 deciding which runes are fillers (beam search; verified on planted fillers). Fillers alone \
-don't lower doublets, so the strongest untested combination is fillers + skip_rule.
+don't lower doublets. But a *strict* skip-if-same rule with ~0.4 fillers/word inserted after \
+encryption matches both statistics at once (the fillers re-create the surviving doublets): \
+null_insert with skip_rule=true decodes that combined model.
 - Word boundaries survive encryption; candidates are scored by quadgram fitness ("quad", \
 English ~ -4.2, random ~ -8.4) and dictionary hit rate over the original word breaks ("words", \
 English > 0.8, random < 0.15). "combined" averages the two on a 0..1 scale.

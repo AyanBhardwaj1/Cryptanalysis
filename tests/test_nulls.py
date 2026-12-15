@@ -139,3 +139,75 @@ def test_fillers_alone_do_not_lower_the_doublet_rate() -> None:
     rows = {r.mechanism: r for r in simulate.screen(trials=4, length=1200, seed=3)}
     assert rows["vigenere_p8_with_fillers"].doublet_rate > 0.02  # vs 0.0066 on the pages
     assert not rows["vigenere_p8_with_fillers"].matches_observed
+
+
+# --- skip-if-same rule + fillers inserted after encryption --------------------------------
+
+from lplab import skiprule  # noqa: E402
+
+
+def _skip_then_fill(q: float, seed: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    pt = _koan()
+    key = np.resize(latin_to_indices("DIVINITY"), 3 * pt.size)
+    rng = np.random.default_rng(seed)
+    ct, mask = nulls.insert_fillers(skiprule.encrypt(pt, key, q=q, rng=rng), rate=0.08, rng=rng)
+    return ct, mask, key
+
+
+@pytest.mark.parametrize("q", [1.0, 0.81])
+def test_combined_decoder_recovers_skip_rule_plus_fillers(q: float) -> None:
+    pt = _koan()
+    ct, true_mask, key = _skip_then_fill(q, seed=2)
+    dec, mask = nulls.decode(ct, key, skip_rule=True, rule_q=q)
+    assert dec.size == pt.size
+    assert np.mean(dec == pt) > 0.99
+    assert np.mean(mask == true_mask) > 0.98
+
+
+def test_fillers_only_decoder_cannot_read_skip_rule_plus_fillers() -> None:
+    pt = _koan()
+    ct, _, key = _skip_then_fill(1.0, seed=2)
+    dec, _ = nulls.decode(ct, key)
+    k = min(dec.size, pt.size)
+    assert np.mean(dec[:k] == pt[:k]) < 0.5
+
+
+def test_strict_rule_marks_every_ciphertext_doublet_as_a_filler() -> None:
+    ct, _, key = _skip_then_fill(1.0, seed=2)
+    _, mask = nulls.decode(ct, key, skip_rule=True)
+    for i in np.flatnonzero(ct[1:] == ct[:-1]) + 1:
+        assert mask[i] or mask[i - 1]
+
+
+def test_skip_rule_decoder_rejects_bad_rule_q_and_short_keys() -> None:
+    ct, _, key = _skip_then_fill(1.0, seed=2)
+    with pytest.raises(ValueError):
+        nulls.decode(ct, key, skip_rule=True, rule_q=0.0)
+    with pytest.raises(ValueError):
+        nulls.decode(ct, key[: ct.size], skip_rule=True)
+
+
+def test_strict_skip_then_fillers_matches_both_page_statistics() -> None:
+    # one model, two anomalies: ~0.66% doublets and ~15.5% two-rune words
+    from lplab import simulate
+
+    rows = {r.mechanism: r for r in simulate.screen(trials=8, length=1500, seed=4)}
+    assert rows["vigenere_skip_q1_then_fillers"].matches_observed
+    words = [
+        corpus.load_solution(n).runes[s:e]
+        for n in corpus.SOLVED
+        for s, e in corpus.load(n).word_bounds()
+    ]
+    padded = nulls.pad_words(words, per_word=0.4, rng=np.random.default_rng(1))
+    assert 0.13 < nulls.two_rune_share(padded) < 0.19
+
+
+def test_null_insert_hypothesis_accepts_skip_rule_option() -> None:
+    h = H.parse({"family": "null_insert", "page": "p54-55", "key_source": "keyword",
+                 "keys": ["DIVINITY"], "skip_rule": True, "rule_q": 0.81})  # fmt: skip
+    assert h.skip_rule and h.rule_q == 0.81
+    cands = H.execute(h, top_k=1)
+    assert "skip-rule" in cands[0].detail
+    with pytest.raises(ValidationError):
+        H.parse({"family": "null_insert", "page": "p54-55", "key_source": "keyword",
+                 "keys": ["DIVINITY"], "rule_q": 0.0})  # fmt: skip
