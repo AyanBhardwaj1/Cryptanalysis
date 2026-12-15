@@ -74,42 +74,95 @@ def decode(
     beam: int = 128,
     null_penalty: float = 2.0,
     gain_floor: float = 1.0,
+    skip_rule: bool = False,
+    rule_q: float = 1.0,
 ) -> tuple[IndexArray, BoolArray]:
-    """Beam-search decode. Returns (plaintext without nulls, null mask over ``ct``)."""
-    if key.size < ct.size + 1:
-        raise ValueError("key must be at least len(ct) + 1 runes")
+    """Beam-search decode. Returns (plaintext without nulls, null mask over ``ct``).
+
+    With ``skip_rule`` the keystream also follows the skip-if-same rule (:mod:`lplab.skiprule`)
+    on the *real* ciphertext, with fillers inserted afterwards: a rune equal to the previous
+    real rune can only be a filler (or, if ``rule_q`` < 1, a rule miss), and a key element is
+    burned exactly where using it would have repeated the previous real rune.
+    """
+    if key.size < (2 if skip_rule else 1) * ct.size + 1:
+        raise ValueError("key too short for this ciphertext")
+    if not 0.0 < rule_q <= 1.0:
+        raise ValueError("rule_q must be in (0, 1]")
     cond, uni = _conditional()
     k = key.astype(np.int64)
     n = ct.size
-    # beam state: key pointer, last three emitted runes, number emitted (capped at 3), score
+    miss = float(np.log10(1.0 - rule_q)) if rule_q < 1.0 else -np.inf
+    take = float(np.log10(rule_q))
+    # beam state: key pointer, last three emitted runes, emitted count (capped at 3),
+    # previous real ciphertext rune (N = none yet), score
     J = np.zeros(1, dtype=np.int64)
     Hs = np.zeros((1, 3), dtype=np.int64)
     L = np.zeros(1, dtype=np.int64)
+    R = np.full(1, N, dtype=np.int64)
     S = np.zeros(1, dtype=np.float64)
     parents: list[npt.NDArray[np.int64]] = []
     actions: list[npt.NDArray[np.bool_]] = []  # True = null
     emits: list[npt.NDArray[np.int64]] = []
-    for i in range(n):
-        x = (int(ct[i]) - sign * k[J]) % N
-        p = (affine.a * x + affine.b) % N
+
+    def gain_for(p: npt.NDArray[np.int64]) -> npt.NDArray[np.float64]:
         q_idx = ((Hs[:, 0] * N + Hs[:, 1]) * N + Hs[:, 2]) * N + p
         logp = np.where(L >= 3, cond[q_idx], uni[p])
-        gain = np.maximum(logp - _UNIFORM, -gain_floor)
-        # consume candidates, then null candidates
-        cJ = np.concatenate([J + 1, J])
-        cH = np.concatenate([np.column_stack([Hs[:, 1], Hs[:, 2], p]), Hs])
-        cL = np.concatenate([np.minimum(L + 1, 3), L])
-        cS = np.concatenate([S + gain, S - null_penalty])
-        parent = np.concatenate([np.arange(J.size), np.arange(J.size)])
-        is_null = np.concatenate([np.zeros(J.size, bool), np.ones(J.size, bool)])
-        emit = np.concatenate([p, np.full(J.size, -1)])
+        return np.maximum(logp - _UNIFORM, -gain_floor)
+
+    for i in range(n):
+        c = int(ct[i])
+        idx = np.arange(J.size)
+        x = (c - sign * k[J]) % N
+        p = (affine.a * x + affine.b) % N
+        consume_s = S + gain_for(p)
+        blocks_J, blocks_H, blocks_L, blocks_R, blocks_S = (
+            [J + 1],
+            [],
+            [np.minimum(L + 1, 3)],
+            [],
+            [],
+        )
+        blocks_H.append(np.column_stack([Hs[:, 1], Hs[:, 2], p]))
+        blocks_R.append(np.full(J.size, c))
+        if skip_rule:
+            # a real rune equal to the previous real rune breaks the rule: filler or a miss
+            consume_s = np.where(c == R, consume_s + miss, consume_s)
+        blocks_S.append(consume_s)
+        par, nul, emt = [idx], [np.zeros(J.size, bool)], [p]
+        if skip_rule:
+            x2 = (c - sign * k[J + 1]) % N
+            ok = ((x2 + sign * k[J]) % N == R) & (R != N)
+            if ok.any():
+                p2 = (affine.a * x2 + affine.b) % N
+                blocks_J.append(J[ok] + 2)
+                blocks_H.append(np.column_stack([Hs[ok, 1], Hs[ok, 2], p2[ok]]))
+                blocks_L.append(np.minimum(L[ok] + 1, 3))
+                blocks_R.append(np.full(int(ok.sum()), c))
+                blocks_S.append((S + gain_for(p2) + take)[ok])
+                par.append(idx[ok])
+                nul.append(np.zeros(int(ok.sum()), bool))
+                emt.append(p2[ok])
+        # filler: no key, no output, previous real rune unchanged
+        blocks_J.append(J)
+        blocks_H.append(Hs)
+        blocks_L.append(L)
+        blocks_R.append(R)
+        blocks_S.append(S - null_penalty)
+        par.append(idx)
+        nul.append(np.ones(J.size, bool))
+        emt.append(np.full(J.size, -1))
+        cJ, cH, cL = np.concatenate(blocks_J), np.concatenate(blocks_H), np.concatenate(blocks_L)
+        cR, cS = np.concatenate(blocks_R), np.concatenate(blocks_S)
+        parent, is_null, emit = np.concatenate(par), np.concatenate(nul), np.concatenate(emt)
+        live = np.isfinite(cS)
         # dedup identical states (keep the best score), then keep the top ``beam``
-        state = (((cJ * N + cH[:, 0]) * N + cH[:, 1]) * N + cH[:, 2]) * 4 + cL
-        order = np.argsort(-cS, kind="stable")
+        state = ((((cJ * N + cH[:, 0]) * N + cH[:, 1]) * N + cH[:, 2]) * 4 + cL) * (N + 1) + cR
+        order = np.argsort(-np.where(live, cS, -np.inf), kind="stable")
+        order = order[live[order]]
         _, first = np.unique(state[order], return_index=True)
         keep = order[first]
         keep = keep[np.argsort(-cS[keep], kind="stable")][:beam]
-        J, Hs, L, S = cJ[keep], cH[keep], cL[keep], cS[keep]
+        J, Hs, L, R, S = cJ[keep], cH[keep], cL[keep], cR[keep], cS[keep]
         parents.append(parent[keep])
         actions.append(is_null[keep])
         emits.append(emit[keep])
@@ -124,6 +177,21 @@ def decode(
             out.append(int(emits[i][b]))
         b = int(parents[i][b])
     return np.asarray(out[::-1], dtype=np.uint8), mask
+
+
+def insert_fillers(
+    ct: IndexArray, *, rate: float, rng: np.random.Generator
+) -> tuple[IndexArray, BoolArray]:
+    """Insert random filler runes *after* encryption (before each rune with prob ``rate``)."""
+    out: list[int] = []
+    mask: list[bool] = []
+    for v in ct.tolist():
+        if rng.random() < rate:
+            out.append(int(rng.integers(0, N)))
+            mask.append(True)
+        out.append(int(v))
+        mask.append(False)
+    return np.asarray(out, dtype=np.uint8), np.asarray(mask, dtype=np.bool_)
 
 
 def strip_bounds(bounds: Sequence[tuple[int, int]], mask: BoolArray) -> list[tuple[int, int]]:

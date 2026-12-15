@@ -173,9 +173,13 @@ class NullInsertH(_KeyMaterialH):
     interrupt_mode: Literal["none"] = "none"
     beam: int = Field(128, ge=8, le=1024)
     null_penalty: float = Field(2.0, ge=0.5, le=6.0)
+    # skip-if-same rule on the real ciphertext, fillers inserted after encryption
+    skip_rule: bool = False
+    rule_q: float = Field(1.0, gt=0.0, le=1.0)
 
     def _variants(self) -> int:
-        return max(1, self.beam // 4) * self._n_keys()  # beam search ~ beam/4 decryptions
+        per = max(1, self.beam // 4) * (3 if self.skip_rule else 2) // 2
+        return per * self._n_keys()  # beam search ~ beam/4 decryptions, x1.5 with the rule
 
 
 Hypothesis = Annotated[
@@ -510,11 +514,13 @@ def _execute_null_insert(h: NullInsertH, page: corpus.Page, top_k: int) -> list[
     for label, key in _key_materials(h, ct.size):
         for aff in affines(h.affine_mode):
             pt, mask = nulls.decode(
-                ct, key, sign=h.sign, affine=aff, beam=h.beam, null_penalty=h.null_penalty
-            )
+                ct, key, sign=h.sign, affine=aff, beam=h.beam, null_penalty=h.null_penalty,
+                skip_rule=h.skip_rule, rule_q=h.rule_q,
+            )  # fmt: skip
             score = scoring.score(pt, nulls.strip_bounds(bounds, mask))
             shown = nulls.with_nulls_in_place(ct, pt, mask)
-            detail = f"{label}; {_desc(aff, h.sign)}; nulls={int(mask.sum())}"
+            rule = f"; skip-rule q={h.rule_q:g}" if h.skip_rule else ""
+            detail = f"{label}; {_desc(aff, h.sign)}; nulls={int(mask.sum())}{rule}"
             out.append(Candidate(page.name, h.family, detail, shown, score, h.transform))
     out.sort(key=lambda c: c.score.combined, reverse=True)
     return out[:top_k]
