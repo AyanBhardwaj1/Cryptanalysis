@@ -24,13 +24,22 @@
   reproduces the two-rune-word deficit; fillers alone don't lower doublets.
 - Ruled out: lore keywords (184) and number sequences (7 x offsets 0-10) as plain Vigenere
   keys with inserted fillers, both signs, all 9 sections. Best combined 0.130 (noise).
+- Combined model: a *strict* skip-if-same keystream with ~0.4 fillers/word inserted after
+  encryption matches both page statistics at once (0.58-0.75% doublets vs 0.66%; 16-18%
+  two-rune words vs 15.5%); the fillers re-create the surviving doublets. Decoder:
+  `null_insert` with `skip_rule=true` (exact recovery on planted text; fillers-only reads 15%).
+- Ruled out under the combined model: number sequences (7 x offsets 0-10), 184 lore keywords,
+  and all 9 solved LP texts as running keys (offsets 0-150), both signs, all sections:
+  414 hypotheses, best combined 0.142 (noise).
 
 ## Next
 - Run `lplab orchestrate --planner claude` with an API key and a budget; nothing has been run
   against the live API yet (no key in the build session).
 - Run the skill eval cases (`claude plugin eval .` from each skill dir) and review.
-- Combine fillers with the skip-if-same rule in one decoder (each explains one anomaly; only
-  together could they explain both) and sweep LP running keys through it.
+- Combined model with longer running keys: the unsolved pages' own ciphertext and outside
+  texts named by Cicada (e.g. Self-Reliance, Liber AL) need adding to the corpus first.
+- Fit the filler rate per section from word lengths, and test filler placement (word start /
+  end / anywhere) against the per-position doublet profile.
 - Why ~19% of doublets survive: test triggers for the skip rule (Latin-letter comparison,
   lag-2 comparison, gated by interrupters).
 - Key-reuse test at the repeated 6-gram D-J-U-B-E-I.
@@ -44,3 +53,5 @@
   smoke runs (best ~0.07) and the skip-rule x sequence sweep (best 0.087): all noise.
 - [2026-12-14] Filler/null-rune decoder + `null_insert` family (181 tests). Sweep of 252
   keyword/sequence hypotheses with fillers on all sections: best 0.130, noise.
+- [2026-12-15] Combined skip-if-same + filler decoder; one model matches both anomalies.
+  Review fixes (plain-path dedup, post-skip doublets). 414-hypothesis sweep: best 0.142, noise.

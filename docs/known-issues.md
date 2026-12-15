@@ -9,3 +9,4 @@ Format: `- **Symptom**: cause → fix (YYYY-MM-DD)`
 - **Research sites blocked from cloud sessions** (uncovering-cicada fandom, web.archive.org, arxiv, cryptool): research relied on GitHub repos; allow those hosts in the environment to go deeper (2026-11-10)
 - **`sqlite3.ProgrammingError` from Haiku keyword threads**: store connection was thread-bound → `check_same_thread=False` + one RLock around every access (2026-11-10)
 - **A skip-rule sweep over all sequences takes ~11 min on 4 cores**: LM-guided decode ~0.1 s per variant → keep `affine_mode` identity unless the planner has a reason (2026-11-10)
+- **A test looping over seeds never varied**: `skiprule.encrypt` with q=1 ignores the RNG, so a fixed key gives the same ciphertext for every seed → vary the key per seed (2026-12-15)
