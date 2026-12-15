@@ -172,11 +172,30 @@ def test_fillers_only_decoder_cannot_read_skip_rule_plus_fillers() -> None:
     assert np.mean(dec[:k] == pt[:k]) < 0.5
 
 
-def test_strict_rule_marks_every_ciphertext_doublet_as_a_filler() -> None:
-    ct, _, key = _skip_then_fill(1.0, seed=2)
-    _, mask = nulls.decode(ct, key, skip_rule=True)
-    for i in np.flatnonzero(ct[1:] == ct[:-1]) + 1:
-        assert mask[i] or mask[i - 1]
+def test_decoder_reads_doublets_created_by_the_re_encryption_after_a_skip() -> None:
+    # the rule checks only the first try, so the rune emitted after a skip may repeat the
+    # previous one; those doublets are real ciphertext, not fillers
+    pt = _koan()
+    for seed in range(200):  # q=1 is deterministic, so vary the (random) key per seed
+        rng = np.random.default_rng(seed)
+        key = rng.integers(0, 29, 3 * pt.size).astype(np.uint8)
+        ct = skiprule.encrypt(pt, key, q=1.0, rng=rng)
+        if np.any(ct[1:] == ct[:-1]):
+            break
+    else:  # pragma: no cover - the property is common; guard against a silent no-op test
+        pytest.fail("no post-skip doublet found")
+    dec, mask = nulls.decode(ct, key, skip_rule=True)
+    assert not mask.any()
+    assert np.array_equal(dec, pt)
+
+
+def test_plain_decode_ignores_previous_rune_state() -> None:
+    # without the rule, the previous-rune register must not split beam states
+    pt = _koan()
+    ct, _ = nulls.encrypt(pt, _key(pt.size), rate=0.08, rng=np.random.default_rng(11))
+    a = nulls.decode(ct, _key(ct.size), beam=16)
+    b = nulls.decode(ct, _key(ct.size), beam=16, skip_rule=False)
+    assert np.array_equal(a[0], b[0]) and np.array_equal(a[1], b[1])
 
 
 def test_skip_rule_decoder_rejects_bad_rule_q_and_short_keys() -> None:

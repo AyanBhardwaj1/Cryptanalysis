@@ -80,9 +80,10 @@ def decode(
     """Beam-search decode. Returns (plaintext without nulls, null mask over ``ct``).
 
     With ``skip_rule`` the keystream also follows the skip-if-same rule (:mod:`lplab.skiprule`)
-    on the *real* ciphertext, with fillers inserted afterwards: a rune equal to the previous
-    real rune can only be a filler (or, if ``rule_q`` < 1, a rule miss), and a key element is
-    burned exactly where using it would have repeated the previous real rune.
+    on the *real* ciphertext, with fillers inserted afterwards: a key element is burned exactly
+    where using it would have repeated the previous real rune. A rune that equals the previous
+    real rune is then a filler, the re-encryption after a skip (the rule checks only the first
+    try, so the second may repeat), or, if ``rule_q`` < 1, a rule miss.
     """
     if key.size < (2 if skip_rule else 1) * ct.size + 1:
         raise ValueError("key too short for this ciphertext")
@@ -156,7 +157,9 @@ def decode(
         parent, is_null, emit = np.concatenate(par), np.concatenate(nul), np.concatenate(emt)
         live = np.isfinite(cS)
         # dedup identical states (keep the best score), then keep the top ``beam``
-        state = ((((cJ * N + cH[:, 0]) * N + cH[:, 1]) * N + cH[:, 2]) * 4 + cL) * (N + 1) + cR
+        # R only matters under the rule; leaving it out otherwise keeps the plain path unchanged
+        r_key = cR if skip_rule else 0
+        state = ((((cJ * N + cH[:, 0]) * N + cH[:, 1]) * N + cH[:, 2]) * 4 + cL) * (N + 1) + r_key
         order = np.argsort(-np.where(live, cS, -np.inf), kind="stable")
         order = order[live[order]]
         _, first = np.unique(state[order], return_index=True)
