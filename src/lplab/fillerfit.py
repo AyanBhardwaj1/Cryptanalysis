@@ -133,6 +133,14 @@ def predicted_doublet_rate(filler_fraction: float) -> float:
     return real_pairs * base_doublet_rate() + (1.0 - real_pairs) / N
 
 
+def required_match_rate(filler_fraction: float, observed_rate: float) -> float:
+    """How often a filler would have to equal its neighbour to produce ``observed_rate``
+    (inverts :func:`predicted_doublet_rate`; uniform random fillers give 1/29)."""
+    f = min(max(filler_fraction, 1e-9), 1.0)
+    real_pairs = (1.0 - f) ** 2
+    return (observed_rate - real_pairs * base_doublet_rate()) / (1.0 - real_pairs)
+
+
 @dataclass(frozen=True)
 class SectionRow:
     section: str
