@@ -137,6 +137,22 @@ def _cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_fit_fillers(args: argparse.Namespace) -> int:
+    from . import fillerfit as F
+
+    rows = F.section_report(args.model)
+    print(f"filler model: {args.model}; strict-rule base doublet rate {F.base_doublet_rate():.4f}")
+    print(f"{'section':<9}{'words':>6}{'fill/wd':>8}{'fill/rn':>8}{'pred dbl':>9}{'obs dbl':>8}"
+          f"{'n':>4}{'p(dbl)':>8}{'p(fit)':>8}")  # fmt: skip
+    for r in [*rows, F.pooled_report(args.model)]:
+        print(f"{r.section:<9}{r.words:>6}{r.lam:>8.2f}{r.fillers_per_rune:>8.3f}"
+              f"{r.predicted_doublets * 100:>8.2f}%{r.observed_doublets * 100:>7.2f}%"
+              f"{r.doublet_count:>4}{r.doublet_pvalue:>8.3f}{r.gof_pvalue:>8.3f}")  # fmt: skip
+    rr, pp = F.lam_doublet_correlation(rows)
+    print(f"correlation(fillers/rune, doublet rate) across sections: r={rr:+.2f} (p={pp:.2f})")
+    return 0
+
+
 def _cmd_build_kernel(args: argparse.Namespace) -> int:
     path = kernels.build(force=True)
     print(f"built {path} (backend: {kernels.backend()})")
@@ -195,6 +211,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--db", default="runs/lab.sqlite")
     p.add_argument("--trials", type=int, default=20)
     p.set_defaults(fn=_cmd_report)
+
+    p = sub.add_parser(
+        "fit-fillers", help="test the filler hypothesis: word lengths vs doublets per section"
+    )
+    p.add_argument("--model", choices=("per_word", "per_gap"), default="per_gap")
+    p.set_defaults(fn=_cmd_fit_fillers)
 
     p = sub.add_parser("build-kernel", help="(re)compile the C kernel")
     p.set_defaults(fn=_cmd_build_kernel)
