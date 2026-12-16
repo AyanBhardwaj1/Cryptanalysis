@@ -139,6 +139,7 @@ def _cmd_report(args: argparse.Namespace) -> int:
 
 def _cmd_fit_fillers(args: argparse.Namespace) -> int:
     from . import fillerfit as F
+    from .gematria import N as N_RUNES
 
     rows = F.section_report(args.model)
     print(f"filler model: {args.model}; strict-rule base doublet rate {F.base_doublet_rate():.4f}")
@@ -148,6 +149,10 @@ def _cmd_fit_fillers(args: argparse.Namespace) -> int:
         print(f"{r.section:<9}{r.words:>6}{r.lam:>8.2f}{r.fillers_per_rune:>8.3f}"
               f"{r.predicted_doublets * 100:>8.2f}%{r.observed_doublets * 100:>7.2f}%"
               f"{r.doublet_count:>4}{r.doublet_pvalue:>8.3f}{r.gof_pvalue:>8.3f}")  # fmt: skip
+    pooled = F.pooled_report(args.model)
+    m = F.required_match_rate(pooled.fillers_per_rune, pooled.observed_doublets)
+    print(f"to match the pooled doublets, fillers must equal a neighbour 1 in {1 / m:.0f} "
+          f"(uniform random fillers: 1 in {N_RUNES})")  # fmt: skip
     rr, pp = F.lam_doublet_correlation(rows)
     print(f"correlation(fillers/rune, doublet rate) across sections: r={rr:+.2f} (p={pp:.2f})")
     return 0

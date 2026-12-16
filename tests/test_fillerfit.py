@@ -104,3 +104,39 @@ def test_correlation_and_cli_report(capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(["fit-fillers", "--model", "per_word"]) == 0
     out = capsys.readouterr().out
     assert "p54-55" in out and "correlation" in out
+
+
+def test_per_gap_predicted_doublet_rate_matches_simulation() -> None:
+    # the headline figure uses the per-gap model, so check its formula against simulation too
+    rng = np.random.default_rng(4)
+    words = [
+        corpus.load_solution(n).runes[s:e]
+        for n in corpus.SOLVED
+        for s, e in corpus.load(n).word_bounds()
+    ]
+    pt = np.concatenate(words)
+    rates, fracs = [], []
+    for _ in range(25):
+        ct = skiprule.encrypt(pt, rng.integers(0, N, 2 * pt.size + 2).astype(np.uint8), q=1.0)
+        out, pos = [], 0
+        for w in words:
+            seg = list(ct[pos : pos + w.size])
+            pos += w.size
+            for gap in range(len(seg), -1, -1):  # each of the L+1 gaps, right to left
+                if rng.random() < 0.12:
+                    seg.insert(gap, int(rng.integers(0, N)))
+            out.extend(seg)
+        stream = np.asarray(out, dtype=np.uint8)
+        rates.append(stats.doublet_rate(stream))
+        fracs.append((stream.size - pt.size) / stream.size)
+    predicted = fillerfit.predicted_doublet_rate(float(np.mean(fracs)))
+    # the formula slightly under-predicts (clustered gaps), which only strengthens the overshoot
+    assert predicted == pytest.approx(float(np.mean(rates)), abs=0.002)
+    assert predicted <= float(np.mean(rates)) + 0.0005
+
+
+def test_required_match_rate_inverts_the_prediction() -> None:
+    f = 0.12
+    assert fillerfit.required_match_rate(f, fillerfit.predicted_doublet_rate(f)) == pytest.approx(
+        1 / N
+    )

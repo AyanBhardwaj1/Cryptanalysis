@@ -33,12 +33,14 @@
   414 hypotheses, best combined 0.142 (noise).
 - `lplab fit-fillers` (`lplab.fillerfit`): falsification test of the lead hypothesis. Fits the
   filler rate per section from word lengths alone (per-word Poisson or per-gap Bernoulli) and
-  predicts each section's doublet rate. Result: per section, no doublet count rejects its
-  prediction; but pooled, the filler rate needed for the word lengths over-predicts doublets
-  (per-gap: 0.92% vs 0.66% observed, p=0.001; per-word: 0.81%, p=0.07), and no simple filler
-  model fits the full word-length histogram (long words 7-12 runes are over-represented).
-  The simple model survives only if fillers match a neighbour ~1 in 40 (not 1 in 29), i.e.
-  fillers drawn non-uniformly or partly avoiding repeats.
+  predicts each section's doublet rate. Result: per section the predictions mostly hold
+  (per-gap: p8-14 p=0.04 and p40-53 p=0.06 uncorrected, none after correcting for 9 tests),
+  but pooled, the filler rate needed for the word lengths over-predicts doublets (per-gap:
+  0.92% vs 0.66% observed, p=0.001; per-word: 0.81%, p=0.07). The formula under-predicts
+  slightly vs simulation, so the true overshoot is if anything larger. No simple filler model
+  fits the full word-length histogram (long words of 7-12 runes are over-represented). The
+  model only matches the pooled doublets if fillers equal a neighbour 1 in 42 (per-gap) or
+  1 in 36 (per-word) instead of 1 in 29 (`lplab fit-fillers` prints this; point estimates).
 
 ## Next
 - Run `lplab orchestrate --planner claude` with an API key and a budget; nothing has been run
