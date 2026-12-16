@@ -31,6 +31,14 @@
 - Ruled out under the combined model: number sequences (7 x offsets 0-10), 184 lore keywords,
   and all 9 solved LP texts as running keys (offsets 0-150), both signs, all sections:
   414 hypotheses, best combined 0.142 (noise).
+- `lplab fit-fillers` (`lplab.fillerfit`): falsification test of the lead hypothesis. Fits the
+  filler rate per section from word lengths alone (per-word Poisson or per-gap Bernoulli) and
+  predicts each section's doublet rate. Result: per section, no doublet count rejects its
+  prediction; but pooled, the filler rate needed for the word lengths over-predicts doublets
+  (per-gap: 0.92% vs 0.66% observed, p=0.001; per-word: 0.81%, p=0.07), and no simple filler
+  model fits the full word-length histogram (long words 7-12 runes are over-represented).
+  The simple model survives only if fillers match a neighbour ~1 in 40 (not 1 in 29), i.e.
+  fillers drawn non-uniformly or partly avoiding repeats.
 
 ## Next
 - Run `lplab orchestrate --planner claude` with an API key and a budget; nothing has been run
@@ -38,8 +46,11 @@
 - Run the skill eval cases (`claude plugin eval .` from each skill dir) and review.
 - Combined model with longer running keys: the unsolved pages' own ciphertext and outside
   texts named by Cicada (e.g. Self-Reliance, Liber AL) need adding to the corpus first.
-- Fit the filler rate per section from word lengths, and test filler placement (word start /
-  end / anywhere) against the per-position doublet profile.
+- Refine the filler model: fillers that avoid repeating a neighbour, or drawn from a
+  non-uniform rune distribution (test: filler-candidate runes' frequencies); check whether
+  the long-word excess points at compound words / no-space joins instead of fillers.
+- Baseline word lengths from text closer to LP style (KJV-only, Blake, Emerson) before
+  concluding the word-length shape rejects fillers.
 - Why ~19% of doublets survive: test triggers for the skip rule (Latin-letter comparison,
   lag-2 comparison, gated by interrupters).
 - Key-reuse test at the repeated 6-gram D-J-U-B-E-I.
@@ -55,3 +66,6 @@
   keyword/sequence hypotheses with fillers on all sections: best 0.130, noise.
 - [2026-12-15] Combined skip-if-same + filler decoder; one model matches both anomalies.
   Review fixes (plain-path dedup, post-skip doublets). 414-hypothesis sweep: best 0.142, noise.
+- [2026-12-16] Filler-hypothesis falsification test (`lplab fit-fillers`): consistent per
+  section, but pooled the word-length-implied filler rate over-predicts doublets (p=0.001
+  per-gap, 0.07 per-word). Lead hypothesis weakened; needs non-uniform fillers to survive.
