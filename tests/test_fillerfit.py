@@ -140,3 +140,85 @@ def test_required_match_rate_inverts_the_prediction() -> None:
     assert fillerfit.required_match_rate(f, fillerfit.predicted_doublet_rate(f)) == pytest.approx(
         1 / N
     )
+
+
+# --- competing explanation: missing word separators (merged words) -----------------------
+
+
+def test_merge_model_is_identity_at_zero_and_normalised() -> None:
+    base = fillerfit.english_lengths()
+    assert fillerfit.merge_dist(base, 0.0) == pytest.approx(base)
+    assert fillerfit.merge_dist(base, 0.2).sum() == pytest.approx(1.0)
+
+
+def test_merge_model_lengthens_words_by_the_expected_factor() -> None:
+    base = fillerfit.english_lengths()
+    k = np.arange(base.size)
+    m = 0.15  # each merged word holds Geometric(1-m) originals: mean 1/(1-m)
+    expected = (base * k).sum() / (1 - m)
+    assert (fillerfit.merge_dist(base, m) * k).sum() == pytest.approx(expected, rel=0.03)
+
+
+def test_fit_recovers_a_planted_merge_rate() -> None:
+    rng = np.random.default_rng(5)
+    base = fillerfit.english_lengths()
+    words = rng.choice(base.size, size=8000, p=base)
+    merged, cur = [], 0
+    for w in words:
+        cur += int(w)
+        if rng.random() >= 0.15:  # boundary kept
+            merged.append(cur)
+            cur = 0
+    f = fillerfit.fit(merged, base, model="merge")
+    assert f.param == pytest.approx(0.15, abs=0.03)
+    assert f.lam == 0.0  # merges add no runes, so no fillers
+
+
+def test_compare_models_ranks_by_likelihood_and_includes_merge() -> None:
+    rows = fillerfit.compare_models()
+    names = [r.model for r in rows]
+    assert {"per_word", "per_gap", "merge"} <= set(names)
+    lls = [r.loglik for r in rows]
+    assert lls == sorted(lls, reverse=True)
+
+
+def test_baselines_include_corpus_lp_and_named_texts() -> None:
+    names = fillerfit.baseline_names()
+    assert "corpus" in names and "lp" in names
+    assert any("bible" in n for n in names)
+    for n in names:
+        b = fillerfit.baseline(n)
+        assert b.sum() == pytest.approx(1.0) and b[0] == 0.0
+
+
+def test_unknown_baseline_is_rejected() -> None:
+    with pytest.raises(KeyError):
+        fillerfit.baseline("nope")
+
+
+def test_reports_accept_a_baseline() -> None:
+    a = fillerfit.pooled_report("per_word", "lp")
+    b = fillerfit.pooled_report("per_word", "corpus")
+    assert a.words == b.words and a.lam != b.lam
+
+
+def test_cli_compare_lists_models_per_baseline(capsys: pytest.CaptureFixture[str]) -> None:
+    from lplab import cli
+
+    assert cli.main(["fit-fillers", "--compare"]) == 0
+    out = capsys.readouterr().out
+    assert "merge" in out and "bible-kjv" in out
+
+
+def test_fit_refuses_a_baseline_that_cannot_produce_the_data() -> None:
+    base = np.zeros(fillerfit.MAX_LEN)
+    base[3] = 1.0  # only 3-rune words
+    with pytest.raises(ValueError, match="zero probability"):
+        fillerfit.fit([2, 3, 3], base, model="per_word")
+
+
+def test_merge_model_is_selectable_in_the_cli(capsys: pytest.CaptureFixture[str]) -> None:
+    from lplab import cli
+
+    assert cli.main(["fit-fillers", "--model", "merge", "--baseline", "lp"]) == 0
+    assert "merge" in capsys.readouterr().out

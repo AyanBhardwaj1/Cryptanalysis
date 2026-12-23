@@ -41,6 +41,17 @@
   fits the full word-length histogram (long words of 7-12 runes are over-represented). The
   model only matches the pooled doublets if fillers equal a neighbour 1 in 42 (per-gap) or
   1 in 36 (per-word) instead of 1 in 29 (`lplab fit-fillers` prints this; point estimates).
+- Word-length models x baselines (`lplab fit-fillers --compare/--baseline`, 20 baselines:
+  vocabulary, solved LP plaintext, 18 Gutenberg texts). Competing explanation "missing word
+  separators" (merged words): loses to per-gap fillers on 19/20 baselines and to per-word
+  fillers on 13/20, and adds no runes, so under a strict skip rule it predicts 0.13% doublets
+  vs 0.66% observed (rejected; it could only pair with the ~81% skip rule). The Dec 16
+  doublet overshoot depends on the baseline: with the solved-LP baseline (the a-priori
+  choice) per-word fillers ~0.42/word predict 0.73% doublets (p=0.44), though that baseline's
+  length fit is itself rejected; with austen-sense (picked post hoc as the best-fitting of
+  20, so its fit is not an independent check) 0.35/word predict 0.63% (p=0.62) and the
+  length fit is marginal (p=0.06). Doublet results are non-rejections on 86 doublets: weak
+  evidence, not confirmation.
 
 ## Next
 - Run `lplab orchestrate --planner claude` with an API key and a budget; nothing has been run
@@ -48,11 +59,10 @@
 - Run the skill eval cases (`claude plugin eval .` from each skill dir) and review.
 - Combined model with longer running keys: the unsolved pages' own ciphertext and outside
   texts named by Cicada (e.g. Self-Reliance, Liber AL) need adding to the corpus first.
-- Refine the filler model: fillers that avoid repeating a neighbour, or drawn from a
-  non-uniform rune distribution (test: filler-candidate runes' frequencies); check whether
-  the long-word excess points at compound words / no-space joins instead of fillers.
-- Baseline word lengths from text closer to LP style (KJV-only, Blake, Emerson) before
-  concluding the word-length shape rejects fillers.
+- Out-of-sample baseline check: pick a baseline on half the sections, test on the other half
+  (the austen-sense fit was selected on the same data).
+- Run the strict-skip + filler decoder with long running keys (needs outside texts in the
+  corpus) now that the model is consistent again under LP-style baselines.
 - Why ~19% of doublets survive: test triggers for the skip rule (Latin-letter comparison,
   lag-2 comparison, gated by interrupters).
 - Key-reuse test at the repeated 6-gram D-J-U-B-E-I.
@@ -71,3 +81,5 @@
 - [2026-12-16] Filler-hypothesis falsification test (`lplab fit-fillers`): consistent per
   section, but pooled the word-length-implied filler rate over-predicts doublets (p=0.001
   per-gap, 0.07 per-word). Lead hypothesis weakened; needs non-uniform fillers to survive.
+- [2026-12-23] Word-length models x 20 baselines; merged-words model rejected; strict skip +
+  fillers consistent again under LP / Austen baselines (Dec 16 tension was baseline-driven).

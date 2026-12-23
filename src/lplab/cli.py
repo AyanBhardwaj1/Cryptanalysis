@@ -141,15 +141,23 @@ def _cmd_fit_fillers(args: argparse.Namespace) -> int:
     from . import fillerfit as F
     from .gematria import N as N_RUNES
 
-    rows = F.section_report(args.model)
-    print(f"filler model: {args.model}; strict-rule base doublet rate {F.base_doublet_rate():.4f}")
+    if args.compare:
+        print(f"{'baseline':<22}{'model':<10}{'param':>7}{'fill/wd':>8}{'loglik':>10}{'p(fit)':>8}")
+        for b in F.baseline_names():
+            for f in F.compare_models(base_name=b):
+                print(f"{b:<22}{f.model:<10}{f.param:>7.3f}{f.lam:>8.2f}{f.loglik:>10.1f}"
+                      f"{f.gof_pvalue:>8.4f}")  # fmt: skip
+        return 0
+    rows = F.section_report(args.model, args.baseline)
+    print(f"filler model: {args.model}; baseline: {args.baseline}; "
+          f"strict-rule base doublet rate {F.base_doublet_rate():.4f}")  # fmt: skip
     print(f"{'section':<9}{'words':>6}{'fill/wd':>8}{'fill/rn':>8}{'pred dbl':>9}{'obs dbl':>8}"
           f"{'n':>4}{'p(dbl)':>8}{'p(fit)':>8}")  # fmt: skip
-    for r in [*rows, F.pooled_report(args.model)]:
+    for r in [*rows, F.pooled_report(args.model, args.baseline)]:
         print(f"{r.section:<9}{r.words:>6}{r.lam:>8.2f}{r.fillers_per_rune:>8.3f}"
               f"{r.predicted_doublets * 100:>8.2f}%{r.observed_doublets * 100:>7.2f}%"
               f"{r.doublet_count:>4}{r.doublet_pvalue:>8.3f}{r.gof_pvalue:>8.3f}")  # fmt: skip
-    pooled = F.pooled_report(args.model)
+    pooled = F.pooled_report(args.model, args.baseline)
     m = F.required_match_rate(pooled.fillers_per_rune, pooled.observed_doublets)
     print(f"to match the pooled doublets, fillers must equal a neighbour 1 in {1 / m:.0f} "
           f"(uniform random fillers: 1 in {N_RUNES})")  # fmt: skip
@@ -220,7 +228,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser(
         "fit-fillers", help="test the filler hypothesis: word lengths vs doublets per section"
     )
-    p.add_argument("--model", choices=("per_word", "per_gap"), default="per_gap")
+    p.add_argument("--model", choices=("per_word", "per_gap", "merge"), default="per_gap")
+    p.add_argument("--baseline", default="corpus", help="'corpus', 'lp' or a text name")
+    p.add_argument("--compare", action="store_true", help="every model x every baseline")
     p.set_defaults(fn=_cmd_fit_fillers)
 
     p = sub.add_parser("build-kernel", help="(re)compile the C kernel")
