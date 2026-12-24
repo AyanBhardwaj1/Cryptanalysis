@@ -13,3 +13,4 @@ runs/
 *.so
 .claude/settings.local.json
 .env
+data/keytexts/

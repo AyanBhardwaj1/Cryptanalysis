@@ -166,6 +166,31 @@ def _cmd_fit_fillers(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_keytexts(args: argparse.Namespace) -> int:
+    from . import keytexts, scoring
+    from .nulls import strip_bounds
+
+    if args.action == "build":
+        if not args.corpus:
+            print("build needs --corpus <dir of Gutenberg .txt files>", file=sys.stderr)
+            return 2
+        for name in keytexts.build(Path(args.corpus)):
+            runes, anchors = keytexts.load(name)
+            print(f"{name}: {runes.size:,} runes, {anchors.size:,} anchors")
+        return 0
+    text, anchors = keytexts.load(args.text)
+    page = corpus.load(args.page)
+    ranked = keytexts.screen(page.runes, text, anchors[: args.max_anchors], prefix=args.prefix,
+                             sign=args.sign, skip_rule=not args.no_skip_rule)  # fmt: skip
+    for q, off in ranked[: args.top]:
+        pt, mask = keytexts.decode_at(page.runes, text, off, sign=args.sign,
+                                      skip_rule=not args.no_skip_rule)  # fmt: skip
+        sc = scoring.score(pt, strip_bounds(page.word_bounds(), mask))
+        print(f"offset {off:>8} prefix q={q:.2f} | full quad={sc.quad:.2f} words={sc.words:.2f} "
+              f"combined={sc.combined:.3f} nulls={int(mask.sum())}")  # fmt: skip
+    return 0
+
+
 def _cmd_build_kernel(args: argparse.Namespace) -> int:
     path = kernels.build(force=True)
     print(f"built {path} (backend: {kernels.backend()})")
@@ -232,6 +257,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--baseline", default="corpus", help="'corpus', 'lp' or a text name")
     p.add_argument("--compare", action="store_true", help="every model x every baseline")
     p.set_defaults(fn=_cmd_fit_fillers)
+
+    p = sub.add_parser("keytexts", help="long running-key texts screened at verse/line starts")
+    p.add_argument("action", choices=("build", "sweep"))
+    p.add_argument("--corpus", help="build: directory of Gutenberg .txt files")
+    p.add_argument("--text", default="bible-kjv")
+    p.add_argument("--page", default="p54-55")
+    p.add_argument("--sign", type=int, choices=(1, -1), default=1)
+    p.add_argument("--prefix", type=int, default=60)
+    p.add_argument("--top", type=int, default=5)
+    p.add_argument("--max-anchors", type=int, default=None)
+    p.add_argument("--no-skip-rule", action="store_true")
+    p.set_defaults(fn=_cmd_keytexts)
 
     p = sub.add_parser("build-kernel", help="(re)compile the C kernel")
     p.set_defaults(fn=_cmd_build_kernel)
