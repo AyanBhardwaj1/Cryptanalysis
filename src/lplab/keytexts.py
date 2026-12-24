@@ -102,11 +102,12 @@ def screen(
     """
     head = ct[:prefix]
     need = 2 * head.size + 2
+    full = 2 * ct.size + 2  # an anchor must leave enough key text for the whole section
     out: list[tuple[float, int]] = []
     for off in anchors.tolist():
-        key = text[off : off + need]
-        if key.size < need:
+        if text.size - off < full:
             continue
+        key = text[off : off + need]
         _pt, _mask, objective = nulls.decode_scored(
             head, key, sign=sign, affine=affine, beam=beam, skip_rule=skip_rule
         )

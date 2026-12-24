@@ -116,3 +116,14 @@ def test_screen_score_is_not_biased_toward_short_decodes() -> None:
     }
     scores = [s for s, _ in ranked]
     assert float(np.corrcoef(scores, [kept[o] for _, o in ranked])[0, 1]) > -0.2
+
+
+def test_screen_skips_anchors_without_enough_key_text_for_the_whole_section() -> None:
+    # regression: an anchor near the end of a text passed the prefix screen, then the
+    # full decode of the section raised "key text too short"
+    text, anchors = _synthetic_text()
+    ct = corpus.load("p54-55").runes
+    late = np.array([text.size - 2 * ct.size], dtype=np.int64)
+    assert keytexts.screen(ct, text, late, prefix=60, beam=8) == []
+    for _, off in keytexts.screen(ct, text, anchors[:20], prefix=60, beam=8):
+        keytexts.decode_at(ct, text, off, beam=8)  # must not raise
