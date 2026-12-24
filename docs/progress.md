@@ -52,6 +52,14 @@
   20, so its fit is not an independent check) 0.35/word predict 0.63% (p=0.62) and the
   length fit is marginal (p=0.06). Doublet results are non-rejections on 86 doublets: weak
   evidence, not confirmation.
+- Long running keys (`lplab keytexts`): KJV Bible (2.96M runes, 24,995 verse starts), Blake,
+  Milton and Whitman (line starts), screened by the strict-skip + filler decoder on a 60-rune
+  prefix and ranked by the decoder's own objective (a plain mean over kept runes was biased
+  toward filler-heavy decodes). Positive control on a non-repeating synthetic text: the
+  planted anchor wins by a clear margin.
+- Ruled out under strict skip + fillers: all 50,538 verse/line starts of those four texts as
+  running keys, both signs, all 9 sections (909,684 anchor screens, top 3 per job fully
+  decoded): best combined 0.102 (noise).
 
 ## Next
 - Run `lplab orchestrate --planner claude` with an API key and a budget; nothing has been run
@@ -61,8 +69,9 @@
   texts named by Cicada (e.g. Self-Reliance, Liber AL) need adding to the corpus first.
 - Out-of-sample baseline check: pick a baseline on half the sections, test on the other half
   (the austen-sense fit was selected on the same data).
-- Run the strict-skip + filler decoder with long running keys (needs outside texts in the
-  corpus) now that the model is consistent again under LP-style baselines.
+- More key texts for `lplab keytexts`: Self-Reliance, Liber AL, Agrippa, GEB are not in the
+  NLTK sample; add public-domain ones by URL with a checksum, then rerun the sweep.
+- Key starts inside verses (every word start, not just verse starts) for the KJV.
 - Why ~19% of doublets survive: test triggers for the skip rule (Latin-letter comparison,
   lag-2 comparison, gated by interrupters).
 - Key-reuse test at the repeated 6-gram D-J-U-B-E-I.
@@ -83,3 +92,5 @@
   per-gap, 0.07 per-word). Lead hypothesis weakened; needs non-uniform fillers to survive.
 - [2026-12-23] Word-length models x 20 baselines; merged-words model rejected; strict skip +
   fillers consistent again under LP / Austen baselines (Dec 16 tension was baseline-driven).
+- [2026-12-24] Long running keys at verse/line starts (KJV, Blake, Milton, Whitman) under the
+  lead model: 909,684 anchor screens, best 0.102, noise. Review fixes: ranking bias, control.

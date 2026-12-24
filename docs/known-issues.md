@@ -11,3 +11,6 @@ Format: `- **Symptom**: cause → fix (YYYY-MM-DD)`
 - **A skip-rule sweep over all sequences takes ~11 min on 4 cores**: LM-guided decode ~0.1 s per variant → keep `affine_mode` identity unless the planner has a reason (2026-11-10)
 - **A test looping over seeds never varied**: `skiprule.encrypt` with q=1 ignores the RNG, so a fixed key gives the same ciphertext for every seed → vary the key per seed (2026-12-15)
 - **Conclusions flipped with the word-length baseline**: the vocabulary baseline differs from LP-style prose → always report `fit-fillers` under `--baseline lp` too, and treat best-of-20 baselines as post hoc (2026-12-23)
+- **Ranking by mean quadgram over kept runes rewards declaring fillers**: the decoder picks the worst-reading runes as fillers, so kept runes look better → rank by `nulls.decode_scored`'s objective instead (2026-12-24)
+- **A periodic synthetic key text makes positive controls pass on sort ties**: repeated copies give identical scores → use non-repeating text and assert a margin (2026-12-24)
+- **An edit silently did not apply after `ruff format` reshaped the line**: assert the old text is present in scripted replacements (`assert old in s`) (2026-12-24)
