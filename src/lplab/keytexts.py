@@ -19,7 +19,7 @@ from typing import Literal
 import numpy as np
 import numpy.typing as npt
 
-from . import kernels, ngram, nulls
+from . import nulls
 from .ciphers import IDENTITY, Affine, BoolArray
 from .gematria import IndexArray, latin_to_indices
 
@@ -41,19 +41,20 @@ def parse_text(raw: str, style: Style) -> tuple[IndexArray, IntArray]:
     anchors: list[int] = []
     pos = 0
     for line in raw.splitlines():
+        started = False
         if style == "verses":
             m = _VERSE.match(line)
             if m:
-                anchors.append(pos)
                 line = line[m.end() :]
+                started = True
         elif line.strip():
-            anchors.append(pos)
+            started = True
         runes = latin_to_indices(line)
         if runes.size:
+            if started:  # only a line (or verse) that holds letters starts a key
+                anchors.append(pos)
             chunks.append(runes)
             pos += runes.size
-        elif style == "lines" and anchors and anchors[-1] == pos and line.strip():
-            anchors.pop()  # a line with no letters is not a start
     text = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.uint8)
     return text.astype(np.uint8), np.asarray(anchors, dtype=np.int64)
 
@@ -93,8 +94,12 @@ def screen(
     affine: Affine = IDENTITY,
     skip_rule: bool = True,
 ) -> list[tuple[float, int]]:
-    """Score each anchor by decoding the first ``prefix`` runes; best (score, offset) first."""
-    quad = ngram.load().quad
+    """Score each anchor by decoding the first ``prefix`` runes; best (score, offset) first.
+
+    Scores are the decoder's own objective per ciphertext rune (floored gains minus a fixed
+    cost per filler), which does not reward declaring hard-to-read runes to be fillers; a
+    plain mean quadgram over the kept runes did (correlation -0.4 with runes kept).
+    """
     head = ct[:prefix]
     need = 2 * head.size + 2
     out: list[tuple[float, int]] = []
@@ -102,9 +107,10 @@ def screen(
         key = text[off : off + need]
         if key.size < need:
             continue
-        pt, _ = nulls.decode(head, key, sign=sign, affine=affine, beam=beam, skip_rule=skip_rule)
-        if pt.size >= 4:
-            out.append((kernels.quad_score(pt, quad), int(off)))
+        _pt, _mask, objective = nulls.decode_scored(
+            head, key, sign=sign, affine=affine, beam=beam, skip_rule=skip_rule
+        )
+        out.append((objective, int(off)))
     out.sort(key=lambda t: t[0], reverse=True)
     return out
 

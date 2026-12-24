@@ -174,7 +174,12 @@ def _cmd_keytexts(args: argparse.Namespace) -> int:
         if not args.corpus:
             print("build needs --corpus <dir of Gutenberg .txt files>", file=sys.stderr)
             return 2
-        for name in keytexts.build(Path(args.corpus)):
+        built = keytexts.build(Path(args.corpus))
+        if not built:
+            print(f"no known texts ({', '.join(keytexts.KEYTEXTS)}) in {args.corpus}",
+                  file=sys.stderr)  # fmt: skip
+            return 1
+        for name in built:
             runes, anchors = keytexts.load(name)
             print(f"{name}: {runes.size:,} runes, {anchors.size:,} anchors")
         return 0
@@ -266,7 +271,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--sign", type=int, choices=(1, -1), default=1)
     p.add_argument("--prefix", type=int, default=60)
     p.add_argument("--top", type=int, default=5)
-    p.add_argument("--max-anchors", type=int, default=None)
+    p.add_argument(
+        "--max-anchors", type=int, default=None,
+        help="screen only the first N anchors (book order: covers just the start of the text)",
+    )  # fmt: skip
     p.add_argument("--no-skip-rule", action="store_true")
     p.set_defaults(fn=_cmd_keytexts)
 

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from functools import cache
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
@@ -68,6 +69,19 @@ def encrypt(
 def decode(
     ct: IndexArray,
     key: IndexArray,
+    **kwargs: Any,
+) -> tuple[IndexArray, BoolArray]:
+    """Beam-search decode. Returns (plaintext without nulls, null mask over ``ct``).
+
+    Keyword options as :func:`decode_scored`.
+    """
+    pt, mask, _ = decode_scored(ct, key, **kwargs)
+    return pt, mask
+
+
+def decode_scored(
+    ct: IndexArray,
+    key: IndexArray,
     *,
     sign: int = 1,
     affine: Affine = IDENTITY,
@@ -76,8 +90,12 @@ def decode(
     gain_floor: float = 1.0,
     skip_rule: bool = False,
     rule_q: float = 1.0,
-) -> tuple[IndexArray, BoolArray]:
-    """Beam-search decode. Returns (plaintext without nulls, null mask over ``ct``).
+) -> tuple[IndexArray, BoolArray, float]:
+    """Beam-search decode. Returns (plaintext without nulls, null mask over ``ct``, objective).
+
+    The objective is the beam's own score per ciphertext rune: floored quadgram gains over
+    uniform text minus ``null_penalty`` per filler. Comparable across keys for the same
+    ciphertext, and deleting a rune never raises it locally.
 
     With ``skip_rule`` the keystream also follows the skip-if-same rule (:mod:`lplab.skiprule`)
     on the *real* ciphertext, with fillers inserted afterwards: a key element is burned exactly
@@ -179,7 +197,8 @@ def decode(
         else:
             out.append(int(emits[i][b]))
         b = int(parents[i][b])
-    return np.asarray(out[::-1], dtype=np.uint8), mask
+    objective = float(S[0]) / max(n, 1)
+    return np.asarray(out[::-1], dtype=np.uint8), mask, objective
 
 
 def insert_fillers(
