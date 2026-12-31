@@ -7,6 +7,7 @@ runes, indices, primes and Latin text.
 
 from __future__ import annotations
 
+import re
 from typing import Final
 
 import numpy as np
@@ -62,6 +63,7 @@ _LATIN_TO_INDEX["Q"] = _LATIN_TO_INDEX["C"]  # Q is written CW in the LP; handle
 _LATIN_KEYS: Final = sorted(_LATIN_TO_INDEX, key=len, reverse=True)
 
 IndexArray = npt.NDArray[np.uint8]
+_WORD = re.compile(r"[A-Z]+")
 
 
 def is_rune(ch: str) -> bool:
@@ -84,10 +86,18 @@ def indices_to_latin(idx: npt.ArrayLike) -> str:
 def latin_to_indices(text: str) -> IndexArray:
     """Greedy transliteration of English into rune indices.
 
-    Letters outside the alphabet (digits, punctuation, spaces) are dropped. ``Q`` becomes
-    ``CW`` and ``ING``/``NG`` become the single rune ``ᛝ``, matching LP spelling.
+    Each word (run of letters) is transliterated on its own, so a digraph never spans a word
+    gap: "at home" is A,T,H,O,M,E, not A,TH,O,M,E. Non-letters (digits, punctuation, spaces,
+    hyphens, apostrophes) separate words and are dropped. ``Q`` becomes ``CW`` and
+    ``ING``/``NG`` become the single rune ``ᛝ``, matching LP spelling.
     """
-    up = "".join(ch for ch in text.upper() if "A" <= ch <= "Z")
+    out: list[int] = []
+    for word in _WORD.findall(text.upper()):
+        out.extend(_transliterate_word(word))
+    return np.asarray(out, dtype=np.uint8)
+
+
+def _transliterate_word(up: str) -> list[int]:
     out: list[int] = []
     i = 0
     while i < len(up):
@@ -102,7 +112,7 @@ def latin_to_indices(text: str) -> IndexArray:
                 break
         else:  # pragma: no cover - every A..Z letter has a reading
             raise ValueError(f"no rune for {up[i]!r}")
-    return np.asarray(out, dtype=np.uint8)
+    return out
 
 
 def primes_of(idx: npt.ArrayLike) -> npt.NDArray[np.int64]:

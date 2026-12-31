@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from lplab import gematria as G
+from lplab.gematria import latin_to_indices
 
 
 def test_alphabet_has_29_runes() -> None:
@@ -61,3 +62,18 @@ def test_primes_of_maps_indices_to_prime_values() -> None:
 
 def test_latin_to_indices_ignores_digits_and_punctuation() -> None:
     assert G.latin_to_indices("k9n, o!").tolist() == G.latin_to_indices("KNO").tolist()
+
+
+def test_transliteration_does_not_merge_digraphs_across_word_gaps() -> None:
+    # "at home" is A,T | H,O,M,E: the T and H belong to different words, not one TH rune
+    assert latin_to_indices("at home").tolist() == (
+        latin_to_indices("at").tolist() + latin_to_indices("home").tolist()
+    )
+    assert latin_to_indices("sing nothing").tolist() == (
+        latin_to_indices("sing").tolist() + latin_to_indices("nothing").tolist()
+    )
+
+
+def test_hyphen_and_apostrophe_also_separate_words() -> None:
+    assert latin_to_indices("eat-heart").size == latin_to_indices("eat heart").size
+    assert latin_to_indices("don't").size == latin_to_indices("don t").size

@@ -18,3 +18,16 @@ plus the solved LP plaintext:
 
     curl -LO https://raw.githubusercontent.com/nltk/nltk_data/gh-pages/packages/corpora/gutenberg.zip
     unzip gutenberg.zip && python scripts/build_ngrams.py gutenberg/
+
+## Running-key texts (`lplab keytexts`, built into `data/keytexts/`, gitignored)
+
+- `bible-kjv`, `blake-poems`, `milton-paradise`, `whitman-leaves`: from the NLTK Gutenberg
+  sample above. `lplab keytexts build --corpus gutenberg/`
+- `self-reliance`: Ralph Waldo Emerson, "Self-Reliance" (1841, public domain), from Project
+  Gutenberg eBook #2944 "Essays — First Series",
+  https://www.gutenberg.org/cache/epub/2944/pg2944.txt
+  (sha256 5d9d28c12da8bd9aaf3043e9a2d08fbd46116efd5a3736490a393599aef6d278 as fetched
+  2026-12-31). The essay body is `keytexts.extract_section(keytexts.strip_gutenberg(raw),
+  "SELF-RELIANCE", "COMPENSATION")` minus the trailing "III." numeral: it starts "I read the
+  other day" (epigraphs excluded) and ends "the triumph of principles." Save it as
+  `self-reliance.txt` in a folder and run `lplab keytexts build --corpus <folder>`.
