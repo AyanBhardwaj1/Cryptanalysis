@@ -161,3 +161,37 @@ def test_extract_section_takes_the_last_heading_occurrence_up_to_the_next() -> N
 
 def test_self_reliance_is_a_known_text_with_sentence_anchors() -> None:
     assert keytexts.KEYTEXTS["self-reliance"] == "sentences"
+
+
+def test_extract_section_raises_when_heading_only_in_contents_or_end_missing() -> None:
+    with pytest.raises(ValueError):
+        keytexts.extract_section("CONTENTS\nSELF-RELIANCE\nCOMPENSATION", "SELF-RELIANCE",
+                                 "COMPENSATION")  # fmt: skip
+    with pytest.raises(ValueError):
+        keytexts.extract_section("SELF-RELIANCE\nTrust thyself.\n", "SELF-RELIANCE", "COMPENSATION")
+
+
+def test_prepare_self_reliance_is_the_documented_recipe() -> None:
+    raw = (
+        "header\n*** START OF THE PROJECT GUTENBERG EBOOK ESSAYS ***\n"
+        "CONTENTS\n  II. SELF-RELIANCE\n  III. COMPENSATION\n\n"
+        "II.\nSELF-RELIANCE\n\nEpigraph verse here.\n\nSELF-RELIANCE\n\n"
+        "I read the other day. The triumph of principles.\n\n\n\nIII.\nCOMPENSATION\nEver\n"
+        "*** END OF THE PROJECT GUTENBERG EBOOK ESSAYS ***\nlicense\n"
+    )
+    body = keytexts.prepare_self_reliance(raw)
+    assert body.split()[:2] == ["I", "read"]
+    assert body.split()[-1] == "principles."
+    assert "Epigraph" not in body and "III" not in body
+
+
+def test_hypothesis_fingerprint_changes_with_transliteration_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # results cached under the old (fused) spelling must not be reused for the same params
+    from lplab import hypotheses as H
+
+    h = H.VigenereKeyH(page="p0-2", keys=["THE PRIMES ARE SACRED"])
+    current = h.fingerprint()
+    monkeypatch.setattr(H, "TRANSLIT_VERSION", 1)
+    assert h.fingerprint() != current

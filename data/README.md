@@ -27,7 +27,8 @@ plus the solved LP plaintext:
   Gutenberg eBook #2944 "Essays — First Series",
   https://www.gutenberg.org/cache/epub/2944/pg2944.txt
   (sha256 5d9d28c12da8bd9aaf3043e9a2d08fbd46116efd5a3736490a393599aef6d278 as fetched
-  2026-12-31). The essay body is `keytexts.extract_section(keytexts.strip_gutenberg(raw),
-  "SELF-RELIANCE", "COMPENSATION")` minus the trailing "III." numeral: it starts "I read the
-  other day" (epigraphs excluded) and ends "the triumph of principles." Save it as
-  `self-reliance.txt` in a folder and run `lplab keytexts build --corpus <folder>`.
+  2026-12-31). The key text is exactly `keytexts.prepare_self_reliance(raw)`: the essay from
+  its last "SELF-RELIANCE" heading (so the epigraphs are excluded) to "COMPENSATION", without
+  the trailing "III." numeral. It starts "I read the other day" and ends "the triumph of
+  principles." Save that as `self-reliance.txt` in a folder and run
+  `lplab keytexts build --corpus <folder>`.

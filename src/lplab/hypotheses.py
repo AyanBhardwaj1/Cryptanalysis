@@ -30,6 +30,8 @@ PageName = corpus.PageName
 KeyWord = Annotated[str, Field(min_length=1, max_length=80, pattern=r"^[A-Za-z ]+$")]
 
 
+# Bump when rune spelling changes (2: digraphs no longer span word gaps, 2026-12-31).
+TRANSLIT_VERSION = 2
 MAX_WORK = 120_000  # ~1-3 CPU-minutes for the cheap families
 
 
@@ -46,7 +48,8 @@ class _Base(BaseModel):
 
     def fingerprint(self) -> str:
         """Stable hash of the parameters (rationale excluded) used to dedupe hypotheses."""
-        body = self.model_dump(exclude={"rationale"})
+        # the version makes results computed under older transliteration rules re-run
+        body = {**self.model_dump(exclude={"rationale"}), "_translit": TRANSLIT_VERSION}
         return hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()[:20]
 
     # --- compute budget ---

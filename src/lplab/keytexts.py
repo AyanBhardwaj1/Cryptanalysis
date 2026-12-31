@@ -6,8 +6,9 @@ with the lead decoder (strict skip-if-same + fillers, :mod:`lplab.nulls`) is too
 ~31k verse starts are not. :func:`screen` decodes a short ciphertext prefix at each anchor with
 a small beam and ranks anchors by quadgram fitness; :func:`decode_at` fully decodes the best.
 
-Texts are public domain (NLTK Gutenberg sample). They are built into ``data/keytexts/``
-(gitignored) with ``lplab keytexts build <corpus dir>``.
+Texts are public domain: the NLTK Gutenberg sample, plus Self-Reliance from Project Gutenberg
+#2944 (see data/README.md). They are built into ``data/keytexts/`` (gitignored) with
+``lplab keytexts build --corpus <dir>``.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ KEYTEXTS: dict[str, Style] = {
     "blake-poems": "lines",
     "milton-paradise": "lines",
     "whitman-leaves": "lines",
-    "self-reliance": "sentences",  # Emerson 1841; from Project Gutenberg #16643, see data/README
+    "self-reliance": "sentences",  # Emerson 1841; Project Gutenberg #2944, see data/README
 }
 _SENTENCE_END = re.compile(r"(?<=[.!?])[\"')\]]*\s+")
 _VERSE = re.compile(r"^\s*\d+:\d+\s+")
@@ -54,7 +55,20 @@ def extract_section(raw: str, heading: str, next_heading: str) -> str:
         raise ValueError(f"heading {heading!r} not found")
     begin = starts[-1] + 1
     stop = next((i for i in range(begin, len(lines)) if lines[i].strip() == next_heading), None)
-    return "\n".join(lines[begin : stop if stop is not None else len(lines)])
+    if stop is None:
+        raise ValueError(f"end heading {next_heading!r} not found after {heading!r}")
+    body = "\n".join(lines[begin:stop])
+    if not re.search(r"[A-Za-z]", body):
+        raise ValueError(f"section {heading!r} is empty (heading only in a table of contents?)")
+    return body
+
+
+def prepare_self_reliance(raw: str) -> str:
+    """The exact Self-Reliance body used as a key text, from Gutenberg #2944's raw file: the
+    essay from its last "SELF-RELIANCE" heading (after the epigraphs) to "COMPENSATION",
+    without the next essay's "III." numeral."""
+    body = extract_section(strip_gutenberg(raw.replace("\r", "")), "SELF-RELIANCE", "COMPENSATION")
+    return re.sub(r"\n\s*III\.\s*$", "\n", body.rstrip()) + "\n"
 
 
 def _parse_sentences(raw: str) -> tuple[IndexArray, IntArray]:
