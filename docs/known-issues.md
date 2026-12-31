@@ -14,3 +14,5 @@ Format: `- **Symptom**: cause → fix (YYYY-MM-DD)`
 - **Ranking by mean quadgram over kept runes rewards declaring fillers**: the decoder picks the worst-reading runes as fillers, so kept runes look better → rank by `nulls.decode_scored`'s objective instead (2026-12-24)
 - **A periodic synthetic key text makes positive controls pass on sort ties**: repeated copies give identical scores → use non-repeating text and assert a margin (2026-12-24)
 - **An edit silently did not apply after `ruff format` reshaped the line**: assert the old text is present in scripted replacements (`assert old in s`) (2026-12-24)
+- **Digraph runes spanned word gaps** ("at home" -> A,TH,O,M,E): `latin_to_indices` ran over whole lines → transliterate each run of letters separately; bump `hypotheses.TRANSLIT_VERSION` whenever rune spelling changes (2026-12-31)
+- **Positional match understates a correct decode**: an early dropped/extra rune shifts every later position → judge planted-key controls by the decode's combined score, not position-by-position equality (2026-12-31)

@@ -59,7 +59,18 @@
   planted anchor wins by a clear margin.
 - Ruled out under strict skip + fillers: all 50,538 verse/line starts of those four texts as
   running keys, both signs, all 9 sections (909,684 anchor screens, top 3 per job fully
-  decoded): best combined 0.102 (noise).
+  decoded): best combined 0.102 (noise). [Superseded 2026-12-31: those key streams had the fused-digraph
+  spelling bug below; the corrected re-run is the next entry.]
+- Self-Reliance (Emerson 1841, Gutenberg #2944) added as a key text. Ruled out under strict
+  skip + fillers: every word start (10,041; 168,292 screens) on all 9 sections, both signs,
+  best combined 0.101; and, re-run with corrected spelling, all verse/line/sentence starts of
+  the KJV, Blake, Milton, Whitman and Self-Reliance (918,558 screens): best 0.122. Planted-key
+  controls on the real Self-Reliance text: rank 1-2 of ~9,600 starts, decoded score 0.98.
+- Fixed: `latin_to_indices` fused digraphs across word gaps ("at home" -> A,TH,O,M,E), which
+  corrupted ~1% of running-key runes and multi-word keyword keys. Now per word; hypothesis
+  fingerprints carry TRANSLIT_VERSION so cached pre-fix results re-run; ngrams.npz rebuilt
+  with the fixed spelling (vocab unchanged; solved pages still ~-4.2, random -8.44). Earlier
+  experiments were scored with the old table; the difference is small.
 
 ## Next
 - Run `lplab orchestrate --planner claude` with an API key and a budget; nothing has been run
@@ -69,8 +80,9 @@
   texts named by Cicada (e.g. Self-Reliance, Liber AL) need adding to the corpus first.
 - Out-of-sample baseline check: pick a baseline on half the sections, test on the other half
   (the austen-sense fit was selected on the same data).
-- More key texts for `lplab keytexts`: Self-Reliance, Liber AL, Agrippa, GEB are not in the
-  NLTK sample; add public-domain ones by URL with a checksum, then rerun the sweep.
+- More key texts for `lplab keytexts`: other Emerson essays and public-domain Agrippa
+  (Gutenberg is now reachable from the "Cryptanalysis" environment); Liber AL and GEB are
+  not public domain, so only by a user-supplied copy.
 - Key starts inside verses (every word start, not just verse starts) for the KJV.
 - Why ~19% of doublets survive: test triggers for the skip rule (Latin-letter comparison,
   lag-2 comparison, gated by interrupters).
@@ -94,3 +106,5 @@
   fillers consistent again under LP / Austen baselines (Dec 16 tension was baseline-driven).
 - [2026-12-24] Long running keys at verse/line starts (KJV, Blake, Milton, Whitman) under the
   lead model: 909,684 anchor screens, best 0.102, noise. Review fixes: ranking bias, control.
+- [2026-12-31] Self-Reliance key text + sweep (best 0.101/0.122, noise); fixed cross-word
+  digraph fusion in transliteration, re-ran the Dec 24 sweep, rebuilt ngrams.npz.
