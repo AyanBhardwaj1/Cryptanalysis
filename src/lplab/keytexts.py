@@ -24,19 +24,57 @@ from .ciphers import IDENTITY, Affine, BoolArray
 from .gematria import IndexArray, latin_to_indices
 
 KEYTEXT_DIR = Path(__file__).resolve().parents[2] / "data" / "keytexts"
-Style = Literal["verses", "lines"]
+Style = Literal["verses", "lines", "sentences"]
 KEYTEXTS: dict[str, Style] = {
     "bible-kjv": "verses",
     "blake-poems": "lines",
     "milton-paradise": "lines",
     "whitman-leaves": "lines",
+    "self-reliance": "sentences",  # Emerson 1841; from Project Gutenberg #16643, see data/README
 }
+_SENTENCE_END = re.compile(r"(?<=[.!?])[\"')\]]*\s+")
 _VERSE = re.compile(r"^\s*\d+:\d+\s+")
 IntArray = npt.NDArray[np.int64]
 
 
+def strip_gutenberg(raw: str) -> str:
+    """Body of a Project Gutenberg file, without its licence header and footer."""
+    start = re.search(r"^\*\*\* ?START OF.*$", raw, flags=re.M)
+    end = re.search(r"^\*\*\* ?END OF.*$", raw, flags=re.M)
+    body = raw[start.end() if start else 0 : end.start() if end else len(raw)]
+    return body
+
+
+def extract_section(raw: str, heading: str, next_heading: str) -> str:
+    """Text between the last line equal to ``heading`` and the next ``next_heading`` line
+    (the last occurrence skips a table of contents)."""
+    lines = raw.splitlines()
+    starts = [i for i, ln in enumerate(lines) if ln.strip() == heading]
+    if not starts:
+        raise ValueError(f"heading {heading!r} not found")
+    begin = starts[-1] + 1
+    stop = next((i for i in range(begin, len(lines)) if lines[i].strip() == next_heading), None)
+    return "\n".join(lines[begin : stop if stop is not None else len(lines)])
+
+
+def _parse_sentences(raw: str) -> tuple[IndexArray, IntArray]:
+    chunks: list[IndexArray] = []
+    anchors: list[int] = []
+    pos = 0
+    for sentence in _SENTENCE_END.split(" ".join(raw.split())):
+        runes = latin_to_indices(sentence)
+        if runes.size:
+            anchors.append(pos)
+            chunks.append(runes)
+            pos += runes.size
+    text = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.uint8)
+    return text.astype(np.uint8), np.asarray(anchors, dtype=np.int64)
+
+
 def parse_text(raw: str, style: Style) -> tuple[IndexArray, IntArray]:
-    """Rune stream of the whole text, and the rune offsets of its verse/line starts."""
+    """Rune stream of the whole text, and the rune offsets of its verse/line/sentence starts."""
+    if style == "sentences":
+        return _parse_sentences(raw)
     chunks: list[IndexArray] = []
     anchors: list[int] = []
     pos = 0

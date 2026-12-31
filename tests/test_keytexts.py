@@ -127,3 +127,37 @@ def test_screen_skips_anchors_without_enough_key_text_for_the_whole_section() ->
     assert keytexts.screen(ct, text, late, prefix=60, beam=8) == []
     for _, off in keytexts.screen(ct, text, anchors[:20], prefix=60, beam=8):
         keytexts.decode_at(ct, text, off, beam=8)  # must not raise
+
+
+# --- prose texts (Self-Reliance) --------------------------------------------------------
+
+
+def test_sentence_style_anchors_every_sentence_start() -> None:
+    raw = "Trust thyself. Every heart vibrates\nto that iron string! Accept the place?\n\nGreat men"
+    _, anchors = keytexts.parse_text(raw, style="sentences")
+    starts = [0]
+    for sent in ["Trust thyself", "Every heart vibrates to that iron string", "Accept the place"]:
+        starts.append(starts[-1] + latin_to_indices(sent).size)
+    assert anchors.tolist() == starts
+
+
+def test_strip_gutenberg_keeps_only_the_book_body() -> None:
+    raw = (
+        "The Project Gutenberg eBook of Essays\nLicense blah\n"
+        "*** START OF THE PROJECT GUTENBERG EBOOK ESSAYS ***\nBody text here.\n"
+        "*** END OF THE PROJECT GUTENBERG EBOOK ESSAYS ***\nMore license\n"
+    )
+    assert keytexts.strip_gutenberg(raw).strip() == "Body text here."
+
+
+def test_extract_section_takes_the_last_heading_occurrence_up_to_the_next() -> None:
+    raw = (
+        "CONTENTS\nSELF-RELIANCE\nCOMPENSATION\n\n"
+        "SELF-RELIANCE\nTrust thyself.\n\nCOMPENSATION\nEver since"
+    )
+    body = keytexts.extract_section(raw, "SELF-RELIANCE", "COMPENSATION")
+    assert body.strip() == "Trust thyself."
+
+
+def test_self_reliance_is_a_known_text_with_sentence_anchors() -> None:
+    assert keytexts.KEYTEXTS["self-reliance"] == "sentences"
