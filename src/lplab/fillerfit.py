@@ -265,3 +265,67 @@ def compare_models(lengths: list[int] | None = None, base_name: str = "corpus") 
     b = baseline(base_name)
     fits = [fit(lens, b, model=m) for m in MODELS]
     return sorted(fits, key=lambda f: f.loglik, reverse=True)
+
+
+# --- out-of-sample check --------------------------------------------------------------------
+
+
+def split_sections() -> tuple[list[str], list[str]]:
+    """Alternate sections in book order into two halves (interleaved, so both span the book)."""
+    names = list(corpus.UNSOLVED)
+    return names[0::2], names[1::2]
+
+
+def _lengths_of(sections: list[str]) -> list[int]:
+    return [n for s in sections for n in corpus.load(s).word_lengths()]
+
+
+def select_on(sections: list[str]) -> tuple[str, Fit]:
+    """Best (baseline, model) by likelihood on these sections' word lengths only."""
+    lens = _lengths_of(sections)
+    best: tuple[str, Fit] | None = None
+    for name in baseline_names():
+        for f in compare_models(lens, base_name=name):
+            if best is None or f.loglik > best[1].loglik:
+                best = (name, f)
+    assert best is not None
+    return best
+
+
+@dataclass(frozen=True)
+class HoldoutRow:
+    train: list[str]
+    test: list[str]
+    baseline: str
+    model: str
+    param: float
+    fillers_per_word: float
+    test_gof_pvalue: float  # fixed train parameters on test word lengths (no refit)
+    test_predicted_doublets: float
+    test_observed_doublets: float
+    test_doublet_pvalue: float
+
+
+def _holdout(train: list[str], test: list[str]) -> HoldoutRow:
+    name, f = select_on(train)
+    dist, _ = MODELS[f.model]
+    probs = dist(baseline(name), f.param)
+    lens = np.clip(np.asarray(_lengths_of(test), dtype=np.int64), 0, MAX_LEN - 1)
+    if np.any(probs[lens] < 1e-12):
+        raise ValueError("selected baseline gives ~zero probability to held-out word lengths")
+    obs, exp = _binned(probs, lens)
+    gof = float(sps.chisquare(obs, exp).pvalue)  # nothing fitted on the test half
+    pages = [corpus.load(s) for s in test]
+    runes = sum(p.runes.size for p in pages)
+    pairs = sum(p.runes.size - 1 for p in pages)  # doublets counted within sections only
+    count = sum(int(np.sum(p.runes[1:] == p.runes[:-1])) for p in pages)
+    per_rune = f.lam * lens.size / max(runes, 1)
+    pred = predicted_doublet_rate(per_rune)
+    p_dbl = float(sps.binomtest(count, pairs, pred).pvalue)
+    return HoldoutRow(train, test, name, f.model, f.param, f.lam, gof, pred, count / pairs, p_dbl)
+
+
+def holdout_report() -> list[HoldoutRow]:
+    """Select on each half, test on the other: both directions."""
+    a, b = split_sections()
+    return [_holdout(a, b), _holdout(b, a)]

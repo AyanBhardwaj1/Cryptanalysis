@@ -222,3 +222,46 @@ def test_merge_model_is_selectable_in_the_cli(capsys: pytest.CaptureFixture[str]
 
     assert cli.main(["fit-fillers", "--model", "merge", "--baseline", "lp"]) == 0
     assert "merge" in capsys.readouterr().out
+
+
+# --- out-of-sample check: choose the baseline on one half, test on the other ----------
+
+
+def test_split_halves_are_disjoint_and_cover_every_section() -> None:
+    a, b = fillerfit.split_sections()
+    assert set(a).isdisjoint(b)
+    assert sorted(a + b) == sorted(corpus.UNSOLVED)
+    assert abs(len(a) - len(b)) <= 1
+
+
+def test_holdout_selects_on_train_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    # the selection step must never see the test sections' word lengths
+    seen: list[int] = []
+    real_fit = fillerfit.fit
+
+    def spy(lengths: list[int], *args: object, **kwargs: object) -> fillerfit.Fit:
+        seen.append(len(lengths))
+        return real_fit(lengths, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(fillerfit, "fit", spy)
+    train, test = fillerfit.split_sections()
+    n_train = sum(len(corpus.load(s).word_lengths()) for s in train)
+    fillerfit.select_on(train)
+    assert seen and all(n == n_train for n in seen)
+    assert test  # unused here on purpose
+
+
+def test_holdout_report_has_both_directions() -> None:
+    rows = fillerfit.holdout_report()
+    assert len(rows) == 2
+    for r in rows:
+        assert set(r.train).isdisjoint(r.test)
+        assert r.baseline in fillerfit.baseline_names()
+        assert 0.0 <= r.test_gof_pvalue <= 1.0 and 0.0 <= r.test_doublet_pvalue <= 1.0
+
+
+def test_cli_holdout(capsys: pytest.CaptureFixture[str]) -> None:
+    from lplab import cli
+
+    assert cli.main(["fit-fillers", "--holdout"]) == 0
+    assert "held-out" in capsys.readouterr().out

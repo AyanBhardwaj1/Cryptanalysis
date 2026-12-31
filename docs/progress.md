@@ -71,6 +71,12 @@
   fingerprints carry TRANSLIT_VERSION so cached pre-fix results re-run; ngrams.npz rebuilt
   with the fixed spelling (vocab unchanged; solved pages still ~-4.2, random -8.44). Earlier
   experiments were scored with the old table; the difference is small.
+- Out-of-sample check (`lplab fit-fillers --holdout`): baseline + model chosen on one half of
+  the sections (interleaved halves), frozen, applied to the other. Both halves independently
+  select austen-sense + per-word fillers (0.37 and 0.34 per word). Held out, the lead model is
+  not rejected: word-length fit p=0.07 and p=0.85; doublets predicted 0.66% vs 0.63% observed
+  (p=0.83) and 0.61% vs 0.71% (p=0.30). Power is limited (39 and 47 doublets per half), so
+  this is consistency, not confirmation; the length fits are the stronger check.
 
 ## Next
 - Run `lplab orchestrate --planner claude` with an API key and a budget; nothing has been run
@@ -78,8 +84,6 @@
 - Run the skill eval cases (`claude plugin eval .` from each skill dir) and review.
 - Combined model with longer running keys: the unsolved pages' own ciphertext and outside
   texts named by Cicada (e.g. Self-Reliance, Liber AL) need adding to the corpus first.
-- Out-of-sample baseline check: pick a baseline on half the sections, test on the other half
-  (the austen-sense fit was selected on the same data).
 - More key texts for `lplab keytexts`: other Emerson essays and public-domain Agrippa
   (Gutenberg is now reachable from the "Cryptanalysis" environment); Liber AL and GEB are
   not public domain, so only by a user-supplied copy.
@@ -108,3 +112,5 @@
   lead model: 909,684 anchor screens, best 0.102, noise. Review fixes: ranking bias, control.
 - [2026-12-31] Self-Reliance key text + sweep (best 0.101/0.122, noise); fixed cross-word
   digraph fusion in transliteration, re-ran the Dec 24 sweep, rebuilt ngrams.npz.
+- [2026-12-31] Out-of-sample baseline check: lead model not rejected on held-out halves
+  (lengths p=0.07/0.85, doublets p=0.83/0.30). Last scheduled run of the December series.

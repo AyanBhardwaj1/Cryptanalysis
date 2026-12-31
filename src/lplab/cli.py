@@ -141,6 +141,15 @@ def _cmd_fit_fillers(args: argparse.Namespace) -> int:
     from . import fillerfit as F
     from .gematria import N as N_RUNES
 
+    if args.holdout:
+        for hr in F.holdout_report():
+            print(f"select on {','.join(hr.train)}: baseline={hr.baseline} model={hr.model} "
+                  f"param={hr.param:.3f} ({hr.fillers_per_word:.2f} fillers/word)")  # fmt: skip
+            pred, obs = hr.test_predicted_doublets * 100, hr.test_observed_doublets * 100
+            print(f"  held-out {','.join(hr.test)}: word-length fit p={hr.test_gof_pvalue:.4f}; "
+                  f"doublets predicted {pred:.2f}% vs observed {obs:.2f}% "
+                  f"(p={hr.test_doublet_pvalue:.3f})")  # fmt: skip
+        return 0
     if args.compare:
         print(f"{'baseline':<22}{'model':<10}{'param':>7}{'fill/wd':>8}{'loglik':>10}{'p(fit)':>8}")
         for b in F.baseline_names():
@@ -261,6 +270,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--model", choices=("per_word", "per_gap", "merge"), default="per_gap")
     p.add_argument("--baseline", default="corpus", help="'corpus', 'lp' or a text name")
     p.add_argument("--compare", action="store_true", help="every model x every baseline")
+    p.add_argument(
+        "--holdout", action="store_true",
+        help="choose baseline+model on half the sections, test on the other half "
+        "(ignores --model/--baseline)",
+    )  # fmt: skip
     p.set_defaults(fn=_cmd_fit_fillers)
 
     p = sub.add_parser("keytexts", help="long running-key texts screened at verse/line starts")
